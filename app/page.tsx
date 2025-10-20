@@ -1,103 +1,135 @@
-import Image from "next/image";
+'use client';
+import { useEffect, useState } from 'react';
+import Header from '@/components/Header';
+import DashboardSection from '@/components/DashboardSection';
+import { fetchTasks, addTask, updateTask, deleteTask } from './api';
+
+
+type Task = {
+  id: number;
+  title: string;
+  description: string;
+  date: string;
+  status: string;
+};
+
+type Tasks = {
+  user1: Task[];
+  user2: Task[];
+};
+
+
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const [tasks, setTasks] = useState<Tasks>({ user1: [], user2: [] });
+  const [loading, setLoading] = useState(true);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
+  useEffect(() => {
+    const loadTasks = async () => {
+      try {
+        const user1Tasks = await fetchTasks(1);
+        const user2Tasks = await fetchTasks(2);
+        setTasks({ user1: user1Tasks, user2: user2Tasks });
+      } catch (err) {
+        console.error('Error fetching tasks:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadTasks();
+  }, []);
+
+  const handleStatusChange = async (taskId: number, newStatus: string) => {
+    try {
+      await updateTask(taskId, { status: newStatus });
+      setTasks(prev => ({
+        user1: prev.user1.map(t => t.id === taskId ? { ...t, status: newStatus } : t),
+        user2: prev.user2.map(t => t.id === taskId ? { ...t, status: newStatus } : t)
+      }));
+    } catch (err) {
+      console.error('Error updating task:', err);
+    }
+  };
+
+  const handleDelete = async (taskId: number) => {
+    if (!confirm('Are you sure you want to delete this task?')) return;
+    try {
+      await deleteTask(taskId);
+      setTasks(prev => ({
+        user1: prev.user1.filter(t => t.id !== taskId),
+        user2: prev.user2.filter(t => t.id !== taskId)
+      }));
+    } catch (err) {
+      console.error('Error deleting task:', err);
+    }
+  };
+
+  const handleEdit = async (task: Task) => {
+    const newTitle = prompt('Edit task title', task.title);
+    const newDescription = prompt('Edit task description', task.description);
+    if (!newTitle || !newDescription) return;
+
+    try {
+      const updated = await updateTask(task.id, { title: newTitle, description: newDescription });
+      setTasks(prev => ({
+        user1: prev.user1.map(t => t.id === task.id ? updated : t),
+        user2: prev.user2.map(t => t.id === task.id ? updated : t)
+      }));
+    } catch (err) {
+      console.error('Error editing task:', err);
+    }
+  };
+
+  const handleAddTask = async (user: 'user1' | 'user2') => {
+    const newTaskData = {
+      title: 'New Task',
+      description: 'Click edit to update task details.',
+      date: new Date().toISOString(),
+      status: 'Not Started',
+      userId: user === 'user1' ? 1 : 2
+    };
+
+    try {
+      const newTask = await addTask(newTaskData);
+      setTasks(prev => ({
+        ...prev,
+        [user]: [...prev[user], newTask]
+      }));
+    } catch (err) {
+      console.error('Error adding task:', err);
+    }
+  };
+
+  if (loading) return <div className="text-white p-8">Loading tasks...</div>;
+
+  return (
+    <div className="h-screen flex bg-slate-950 text-white">
+      <Header />
+      <main className="flex flex-1 overflow-hidden">
+        <section className="flex-1 p-8 bg-slate-900 overflow-y-auto border-r border-slate-800">
+          <DashboardSection
+            userName="User 1"
+            tasks={tasks.user1}
+            onStatusChange={handleStatusChange}
+            onDelete={handleDelete}
+            onEdit={handleEdit}
+            onAddTask={() => handleAddTask('user1')}
+            userColor="purple"
+          />
+        </section>
+
+        <section className="flex-1 p-8 bg-slate-900 overflow-y-auto">
+          <DashboardSection
+            userName="User 2"
+            tasks={tasks.user2}
+            onStatusChange={handleStatusChange}
+            onDelete={handleDelete}
+            onEdit={handleEdit}
+            onAddTask={() => handleAddTask('user2')}
+            userColor="blue"
+          />
+        </section>
       </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
     </div>
   );
 }
